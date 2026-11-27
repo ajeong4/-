@@ -9,15 +9,15 @@ from pydantic import BaseModel
 
 # ==========================================
 # [설정] API 키
-# - 가장 안전한 방법: 환경변수 GEMINI_API_KEY 에 넣어두기
+# - 가장 안전한 방법: 환경변수 GEMINI_API_KEY 에 넣어두기워
 #   (PowerShell:  $env:GEMINI_API_KEY="새로_발급받은_키")
 # - 환경변수를 안 쓰면 아래 따옴표 안에 직접 입력 (코드를 공유/업로드할 땐 주의!)
 # ==========================================
-GEMINI_API_KEY = "AQ.Ab8RN6Iy6bft739XvMpBEe1kSpR95miITxEB9mqrCV4M8bIT5Q"
+GEMINI_API_KEY = "AQ.Ab8RN6JEAD-89fxC4KlmC-QphbS8ugaHpKg9Kwr1nBEfiTFt5A"
 
 # 사용할 모델 (앞에서부터 순서대로 시도, 실패하면 다음 모델로 넘어감)
 CANDIDATE_MODELS = [
-    "gemini-3.8-flash",
+    "gemini-3.6-flash",
     "gemini-3.5-flash",
     "gemini-3.5-flash-lite",
 ]
