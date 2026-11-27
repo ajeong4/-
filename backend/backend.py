@@ -26,8 +26,12 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from xls_reader import OLE_SIGNATURE, read_xls_rows
 
 # The agreed university workbook is the default input, beside these Python files.
+BASE_DIR = Path(__file__).resolve().parent
 SOURCE_FILENAME = "2026학년도 겨울계절수업 및 디딤돌수업 개설강좌 수업시간표_수정.xls"
-DEFAULT_INPUT = Path(__file__).resolve().with_name(SOURCE_FILENAME)
+DEFAULT_INPUT = BASE_DIR / SOURCE_FILENAME
+DEFAULT_CSV = BASE_DIR / "cleaned_courses.csv"
+DEFAULT_REQUEST = BASE_DIR / "basket_request.json"
+DEFAULT_ALGO_INPUT = BASE_DIR / "algorithm_input.json"
 
 # Python uses zero-based indexes: Monday=0, Friday=4, Sunday=6.
 DAY_NAMES = "월화수목금토일"
@@ -588,13 +592,13 @@ def main(argv=None) -> int:
     commands = parser.add_subparsers(dest="command", required=True)  # Pick one operation.
     clean = commands.add_parser("clean", help="Clean the agreed .xls workbook (or another .xls/.xlsx)")
     clean.add_argument("input", nargs="?", type=Path, default=DEFAULT_INPUT, help="Defaults to the agreed Korean-named .xls beside backend.py")
-    clean.add_argument("-o", "--output", type=Path, default=Path("cleaned_courses.csv"), help="Destination .csv (default: cleaned_courses.csv)")
+    clean.add_argument("-o", "--output", type=Path, default=DEFAULT_CSV, help="Destination .csv (default: cleaned_courses.csv)")
     clean.add_argument("--sheet", default=None, help="Sheet name; default is first sheet")
     clean.add_argument("--header-row", type=int, default=None, help="Excel header row (1-based); automatically detected if omitted")
     prepare = commands.add_parser("prepare", help="Merge/filter candidates from request JSON")
-    prepare.add_argument("csv", type=Path, help="CSV created by the clean command")
-    prepare.add_argument("--request", type=Path, required=True, help="User selections/conditions JSON")
-    prepare.add_argument("-o", "--output", type=Path, required=True, help="Algorithm payload .json")
+    prepare.add_argument("csv", type=Path, default=DEFAULT_CSV, help="CSV created by the clean command")
+    prepare.add_argument("--request", type=Path, default=DEFAULT_REQUEST, required=True, help="User selections/conditions JSON")
+    prepare.add_argument("-o", "--output", type=Path, default=DEFAULT_ALGO_INPUT, required=True, help="Algorithm payload .json")
     args = parser.parse_args(argv)
     try:
         if args.command == "clean":
