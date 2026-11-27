@@ -136,9 +136,6 @@ def _build_notes(raw_notes: str, remote: bool | None, metadata: dict) -> str:
     if language:
         parts.append(f"강의언어: {language}")
     category = _text(metadata.get("교과구분") or metadata.get("category"))
-    if category:
-        parts.append(f"교과구분: {category}")
-    grade = _text(metadata.get("학년") or metadata.get("grade"))
     if grade and grade != "*":
         grade_clean = grade[:-2] if grade.endswith(".0") else grade
         parts.append(f"대상학년: {grade_clean}학년")
