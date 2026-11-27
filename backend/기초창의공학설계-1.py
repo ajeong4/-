@@ -18,7 +18,6 @@ GEMINI_API_KEY = "AQ.Ab8RN6JEAD-89fxC4KlmC-QphbS8ugaHpKg9Kwr1nBEfiTFt5A"
 # 사용할 모델 (앞에서부터 순서대로 시도, 실패하면 다음 모델로 넘어감)
 CANDIDATE_MODELS = [
     "gemini-3.6-flash",
-    "gemini-3.5-flash",
     "gemini-3.5-flash-lite",
 ]
 
