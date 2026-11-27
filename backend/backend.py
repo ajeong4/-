@@ -126,16 +126,15 @@ def _truthy_flag(value) -> bool:
     """Return True for positive Y/True/1 indicators in optional Excel columns."""
     return _text(value).lower() in {"y", "yes", "true", "1", "1.0", "예"}
 
-
 def _build_notes(raw_notes: str, remote: bool | None, metadata: dict) -> str:
-    """Combine 비고 with key course attributes (remote, language, classification, etc.)."""
+    """Combine 비고 with key course attributes (remote, language, grade, etc.)."""
     parts = []
     if remote is True:
         parts.append("원격수업")
     language = _text(metadata.get("강의언어") or metadata.get("language"))
     if language:
         parts.append(f"강의언어: {language}")
-    category = _text(metadata.get("교과구분") or metadata.get("category"))
+    grade = _text(metadata.get("학년") or metadata.get("grade"))
     if grade and grade != "*":
         grade_clean = grade[:-2] if grade.endswith(".0") else grade
         parts.append(f"대상학년: {grade_clean}학년")
