@@ -115,14 +115,47 @@ def _remote_flag(value) -> bool | None:
     text = _text(value).lower()
     if not text:  # Blank is not documented as equivalent to 'N' in the source.
         return None
-    if text in {"y", "yes", "true", "1", "예"}:
+    if text in {"y", "yes", "true", "1", "1.0", "예"}:
         return True
-    if text in {"n", "no", "false", "0", "아니오"}:
+    if text in {"n", "no", "false", "0", "0.0", "아니오"}:
         return False
     raise ValueError(f"Unknown remote flag: {value!r}; update _remote_flag() if needed")
 
 
-def _course_from_row(row: dict, metadata: dict) -> dict:
+def _truthy_flag(value) -> bool:
+    """Return True for positive Y/True/1 indicators in optional Excel columns."""
+    return _text(value).lower() in {"y", "yes", "true", "1", "1.0", "예"}
+
+
+def _build_notes(raw_notes: str, remote: bool | None, metadata: dict) -> str:
+    """Combine 비고 with key course attributes (remote, language, classification, etc.)."""
+    parts = []
+    if remote is True:
+        parts.append("원격수업")
+    language = _text(metadata.get("강의언어") or metadata.get("language"))
+    if language:
+        parts.append(f"강의언어: {language}")
+    category = _text(metadata.get("교과구분") or metadata.get("category"))
+    if category:
+        parts.append(f"교과구분: {category}")
+    grade = _text(metadata.get("학년") or metadata.get("grade"))
+    if grade and grade != "*":
+        grade_clean = grade[:-2] if grade.endswith(".0") else grade
+        parts.append(f"대상학년: {grade_clean}학년")
+    major_section = _text(metadata.get("개설전공및분반"))
+    if major_section:
+        parts.append(f"전공/분반: {major_section}")
+    if _truthy_flag(metadata.get("팀티칭여부")):
+        parts.append("팀티칭")
+    if _truthy_flag(metadata.get("해외우수교수초빙강의")):
+        parts.append("해외우수교수초빙강의")
+    original = _text(raw_notes)
+    if original:
+        parts.append(original)
+    return " | ".join(dict.fromkeys(parts))  # Deduplicate while preserving order.
+
+
+def _course_from_row(row: dict, metadata: dict, *, enrich_notes: bool = True) -> dict:
     """Validate one lecture and create the shared backend/algorithm dictionary."""
     if row.get("_excel_errors"):  # Do not accept spreadsheet errors as course text.
         raise ValueError(f"Excel error in cells: {', '.join(row['_excel_errors'])}")
@@ -136,6 +169,8 @@ def _course_from_row(row: dict, metadata: dict) -> dict:
     credits = _number(row.get("credits"), "credits")  # Missing credits are not zero.
     raw_time = _text(row.get("raw_time"))  # Retain the school's original notation.
     meetings = parse_time(raw_time)  # Even remote courses may have scheduled times.
+    remote = _remote_flag(row.get("remote"))  # True/False, or None if unspecified.
+    notes = _build_notes(row.get("notes"), remote, metadata) if enrich_notes else _text(row.get("notes"))
     return {
         "lecture_id": lecture_id,  # Exact section-specific ID used by checkboxes.
         "course_id": match.group(1),  # Used to prevent two sections of one subject.
@@ -149,8 +184,8 @@ def _course_from_row(row: dict, metadata: dict) -> dict:
         "room": _text(row.get("room")),  # Optional classroom/location.
         "campus": _text(row.get("campus")),  # Preserve cross-campus information.
         "department": _text(row.get("department")),  # Optional offering department.
-        "notes": _text(row.get("notes")),  # Preserve enrolment restrictions.
-        "remote": _remote_flag(row.get("remote")),  # True/False, or None if unspecified.
+        "notes": notes,  # Enriched remarks: remote, language, classification, restrictions.
+        "remote": remote,  # True/False, or None if unspecified.
         "metadata": metadata,  # Preserve ALL source columns, including unknown ones.
     }
 
@@ -435,7 +470,7 @@ def load_courses_csv(path) -> list[dict]:
                 if record["remote"] not in {"true", "false", "null"}:
                     raise ValueError("remote must be true, false, or null")
                 record["remote"] = json.loads(record["remote"])  # Restore bool or None.
-                course = _course_from_row(record, metadata)  # Recheck required fields.
+                course = _course_from_row(record, metadata, enrich_notes=False)  # Keep saved notes.
                 if any(record[key] != course[key] for key in ("course_id", "section", "time_text")):
                     raise ValueError("Stored IDs/times disagree with original lecture data")
                 if json.loads(record["meetings"]) != course["meetings"]:
