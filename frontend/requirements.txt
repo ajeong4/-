@@ -1,7 +1,0 @@
-streamlit>=1.50
-pandas
-matplotlib
-openpyxl
-xlrd
-google-genai
-pydantic
