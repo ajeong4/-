@@ -11,22 +11,22 @@ from pydantic import BaseModel
 
 # ==========================================
 # [설정] API 키
-# - 가장 안전한 방법: 환경변수 GEMINI_API_KEY 에 넣어두기
-#   (PowerShell:  $env:GEMINI_API_KEY="새로_발급받은_키")
-# - 환경변수를 안 쓰면 아래 따옴표 안에 직접 입력 (코드를 공유/업로드할 땐 주의!)
+# - 키는 코드에 적지 말고 환경변수 GEMINI_API_KEY 로만 넣어주세요.
+#   (PowerShell:  $env:GEMINI_API_KEY="발급받은_키")
+# - 아래 값은 비워둔 채로 유지하세요. (환경변수가 없을 때만 대체로 쓰이며, 비어 있으면 오류 안내가 나옵니다)
 # ==========================================
-GEMINI_API_KEY = "새로_발급받은_키"
+GEMINI_API_KEY = ""
 
 # 사용할 모델 (앞에서부터 순서대로 시도, 실패하면 다음 모델로 넘어감)
 CANDIDATE_MODELS = [
-    "gemini-3.6-flash",
+    "gemini-3.8-flash",
     "gemini-3.5-flash",
     "gemini-3.5-flash-lite",
 ]
 
 # 시간표 파일 찾기 설정
 # 파일 이름이 정확히 같지 않아도, 이름에 아래 키워드가 들어있는 엑셀 파일을 자동으로 찾습니다.
-# (이 코드가 있는 폴더 → 내 PC의 '다운로드' 폴더 순서로 검색)
+# (이 코드가 있는 폴더(backend)만 검색합니다)
 DATA_KEYWORDS = ["교양", "전공"]   # 교양/교직/일선 파일 1개 + 전공 파일 1개
 
 # 강의 목록 텍스트가 이 글자 수를 넘으면 '2단계 추천'을 사용합니다.
@@ -41,7 +41,7 @@ def find_data_files(base_dir: str) -> list[str]:
     파일 이름에 DATA_KEYWORDS와 '시간표'가 들어있는 엑셀/CSV 파일을 자동으로 찾습니다.
     같은 키워드가 여러 개 있으면 가장 최근 파일을 씁니다.
     """
-    search_dirs = [base_dir, os.path.join(os.path.expanduser("~"), "Downloads")]
+    search_dirs = [base_dir]  # 컴퓨터마다 결과가 달라지지 않도록 이 코드가 있는 폴더만 검색
     exts = (".xlsx", ".xls", ".csv")
     found = []
 
@@ -216,10 +216,10 @@ def _get_api_key() -> str:
         api_key, key_source = GEMINI_API_KEY, "코드 상단 GEMINI_API_KEY"
     api_key = api_key.strip().strip("\"'")  # 공백/따옴표가 섞여 들어간 경우 제거
 
-    if not api_key or api_key.startswith("여기에"):
+    if not api_key:
         raise ValueError(
-            "API 키가 설정되지 않았습니다. GEMINI_API_KEY 환경변수 또는 코드 상단의 "
-            "GEMINI_API_KEY 값을 확인하세요."
+            "API 키가 설정되지 않았습니다. 환경변수 GEMINI_API_KEY 에 키를 넣어주세요. "
+            '(PowerShell 예: $env:GEMINI_API_KEY="발급받은_키")'
         )
     # 어떤 키를 쓰는지 확인용 (키 전체는 출력하지 않음)
     print(f"[키 확인] 출처: {key_source} | {api_key[:4]}...{api_key[-4:]} (길이 {len(api_key)})")
