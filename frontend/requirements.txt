@@ -1,6 +1,9 @@
+# 화면(프론트엔드)
 streamlit>=1.50
 pandas
 matplotlib
+
+# 백엔드 코드가 사용하는 패키지 (backend 쪽 requirements.txt 가 생기면 거기로 옮깁니다)
 openpyxl
 xlrd
 google-genai
