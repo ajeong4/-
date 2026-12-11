@@ -23,12 +23,12 @@ import sys  # Locate this project's sibling module even under isolated Python (-
 
 # xls_reader.py is OUR local source file, not a package to install or download.
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from xls_reader import OLE_SIGNATURE, read_xls_rows
+from xls_reader import OLE_SIGNATURE, read_xls_rows, resolve_excel_sources
 
 # The agreed university workbook is the default input, beside these Python files.
 BASE_DIR = Path(__file__).resolve().parent
 SOURCE_FILENAME = "2026학년도 겨울계절수업 및 디딤돌수업 개설강좌 수업시간표_수정.xls"
-DEFAULT_INPUT = BASE_DIR / SOURCE_FILENAME
+DEFAULT_INPUT = BASE_DIR  # A folder: every .xls/.xlsx inside is loaded. Pass files to pick some.
 DEFAULT_CSV = BASE_DIR / "cleaned_courses.csv"
 DEFAULT_REQUEST = BASE_DIR / "basket_request.json"
 DEFAULT_ALGO_INPUT = BASE_DIR / "algorithm_input.json"
@@ -356,26 +356,13 @@ def read_excel_rows(path, *, sheet=None):
     raise ValueError("Expected a normal binary .xls or ZIP/XML .xlsx workbook")
 
 
-def preprocess_excel(input_path, output_path, *, sheet=None, header_row=None) -> dict:
-    """Read XLS/XLSX, clean lectures, save UTF-8-BOM CSV, and return an audit report.
+def _clean_workbook(source: Path, sheet=None, header_row=None) -> tuple:
+    """Clean ONE workbook; return (courses, issues, summary). Nothing is written to disk.
 
     header_row is Excel's ONE-based header row; None detects it within the first 50 rows.
-    sheet defaults to the first worksheet. The actual university file has its header
-    on Excel row 4, after three title/summary rows, so row 1 must not be assumed.
     Invalid rows are reported, not silently accepted; cancelled rows are excluded.
-    Missing professor names are warnings. Unknown/blank teaching times are errors.
-    Duplicate lecture IDs are ALL rejected, because choosing one would be a guess.
+    Duplicate lecture IDs INSIDE this workbook are ALL rejected (choosing one is a guess).
     """
-    source, destination = Path(input_path), Path(output_path)  # Accept str or Path.
-    report_path = destination.with_suffix(".issues.json")  # Companion audit file.
-    if source.suffix.lower() not in {".xls", ".xlsx"}:
-        raise ValueError("Input must have a .xls or .xlsx extension")
-    if destination.suffix.lower() != ".csv":
-        raise ValueError("Output must have a .csv extension")
-    if source.resolve() in {destination.resolve(), report_path.resolve()}:
-        raise ValueError("Output must not overwrite the source workbook")
-    if header_row is not None and (type(header_row) is not int or header_row < 1):
-        raise ValueError("header_row must be None (automatic) or a positive integer")
     table = read_excel_rows(source, sheet=sheet)  # Binary XLS or ZIP/XML XLSX.
     if header_row is None:
         candidates = []
@@ -417,7 +404,7 @@ def preprocess_excel(input_path, output_path, *, sheet=None, header_row=None) ->
     summary = {"input_rows": len(rows), "accepted": 0, "rejected": 0, "excluded": 0}
     for row_number, row, metadata in rows:
         lecture_id = _text(row.get("lecture_id"))
-        issue = {"row": row_number, "lecture_id": lecture_id}  # Shared audit details.
+        issue = {"file": source.name, "row": row_number, "lecture_id": lecture_id}  # Shared audit details.
         if "개설취소" in re.sub(r"\s+", "", _text(row.get("notes"))):
             issues.append({**issue, "severity": "excluded", "reason": "Cancelled course"})
             summary["excluded"] += 1
@@ -432,8 +419,61 @@ def preprocess_excel(input_path, output_path, *, sheet=None, header_row=None) ->
             continue
         if not _text(row.get("professor")):
             issues.append({**issue, "severity": "warning", "reason": "Missing professor; using 미정"})
+        course["metadata"] = {**course["metadata"], "_source_file": source.name}  # Remember origin.
         courses.append(course)  # Keep all sections; do not merge by course name.
     summary["accepted"] = len(courses)
+    return courses, issues, summary
+
+
+def preprocess_excel(input_path, output_path, *, sheet=None, header_row=None) -> dict:
+    """Read one OR MANY XLS/XLSX workbooks, clean lectures, save one CSV, return an audit report.
+
+    input_path may be a single workbook, a folder (searched recursively for
+    .xls/.xlsx), or a list of files/folders. Every workbook is cleaned on its own
+    (header row detected per file), then the results are concatenated in order.
+
+    A lecture ID that already came from an EARLIER workbook is skipped in later ones
+    and reported as a warning ("first file wins"), because lecture IDs repeat from
+    term to term. Only combine workbooks of the SAME term to avoid losing lectures.
+    sheet/header_row apply to every workbook. A workbook that cannot be read raises
+    an error that names the file, so no catalog is published incomplete.
+    """
+    sources = resolve_excel_sources(input_path)
+    destination = Path(output_path)  # Accept str or Path.
+    report_path = destination.with_suffix(".issues.json")  # Companion audit file.
+    if destination.suffix.lower() != ".csv":
+        raise ValueError("Output must have a .csv extension")
+    if {source.resolve() for source in sources} & {destination.resolve(), report_path.resolve()}:
+        raise ValueError("Output must not overwrite the source workbook")
+    if header_row is not None and (type(header_row) is not int or header_row < 1):
+        raise ValueError("header_row must be None (automatic) or a positive integer")
+    courses, issues, files = [], [], []
+    summary = {"input_rows": 0, "accepted": 0, "rejected": 0, "excluded": 0}
+    first_file = {}  # lecture_id -> name of the workbook that supplied it.
+    for source in sources:
+        try:
+            found, found_issues, file_summary = _clean_workbook(source, sheet, header_row)
+        except (OSError, ValueError, BadZipFile, ET.ParseError) as error:
+            raise ValueError(f"{source.name}: {error}") from error
+        kept = []
+        for course in found:
+            owner = first_file.get(course["lecture_id"])
+            if owner is not None:
+                found_issues.append({"file": source.name, "row": None, "lecture_id": course["lecture_id"],
+                                     "severity": "warning",
+                                     "reason": f"Already loaded from {owner}; skipped in this file"})
+                file_summary["accepted"] -= 1
+                file_summary["skipped_duplicate"] = file_summary.get("skipped_duplicate", 0) + 1
+                continue
+            first_file[course["lecture_id"]] = source.name
+            kept.append(course)
+        courses.extend(kept)
+        issues.extend(found_issues)
+        files.append({"file": source.name, **file_summary})
+        for key in summary:
+            summary[key] += file_summary[key]
+    summary["files"] = len(sources)
+    summary["skipped_duplicate"] = sum(f.get("skipped_duplicate", 0) for f in files)
     destination.parent.mkdir(parents=True, exist_ok=True)  # Make output folder if needed.
     with destination.open("w", encoding="utf-8-sig", newline="") as stream:
         writer = csv.DictWriter(stream, fieldnames=CSV_FIELDS)  # Fixed shared schema.
@@ -444,7 +484,7 @@ def preprocess_excel(input_path, output_path, *, sheet=None, header_row=None) ->
                 record[field] = json.dumps(record[field], ensure_ascii=False, allow_nan=False)
             record["remote"] = json.dumps(record["remote"])  # Explicit true/false/null text.
             writer.writerow(record)  # csv handles commas, quotes, and line breaks.
-    report = {"summary": summary, "issues": issues}  # Save the compact audit separately.
+    report = {"summary": summary, "files": files, "issues": issues}  # Save the compact audit separately.
     report_path.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
     return {**report, "courses": courses}  # Caller can directly use the cleaned records.
 
@@ -621,8 +661,8 @@ def main(argv=None) -> int:
     """Parse command-line arguments; imported modules do not run this automatically."""
     parser = argparse.ArgumentParser(description="Clean university lectures and prepare scheduler input.")
     commands = parser.add_subparsers(dest="command", required=True)  # Pick one operation.
-    clean = commands.add_parser("clean", help="Clean the agreed .xls workbook (or another .xls/.xlsx)")
-    clean.add_argument("input", nargs="?", type=Path, default=DEFAULT_INPUT, help="Defaults to the agreed Korean-named .xls beside backend.py")
+    clean = commands.add_parser("clean", help="Clean one or more .xls/.xlsx workbooks (files and/or folders)")
+    clean.add_argument("input", nargs="*", type=Path, default=[DEFAULT_INPUT], help="Workbook files and/or folders; defaults to every workbook beside backend.py")
     clean.add_argument("-o", "--output", type=Path, default=DEFAULT_CSV, help="Destination .csv (default: cleaned_courses.csv)")
     clean.add_argument("--sheet", default=None, help="Sheet name; default is first sheet")
     clean.add_argument("--header-row", type=int, default=None, help="Excel header row (1-based); automatically detected if omitted")

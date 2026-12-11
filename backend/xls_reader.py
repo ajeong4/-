@@ -4,6 +4,7 @@ This is a local project module, not an installed package. It reads cell values
 from normal Excel 97-2003 workbooks, including the supplied university file.
 It does not run macros, calculate formulas, or interpret visual formatting.
 """
+import os  # Folder traversal in resolve_excel_sources().
 import struct  # Decode little-endian integers and floating-point binary records.
 from pathlib import Path  # Accept Windows paths and Unicode filenames.
 
@@ -32,7 +33,6 @@ def resolve_excel_sources(inputs):
         if path.is_dir():
             found = []
             # walk() permits pruning, unlike rglob() over a large copied venv.
-            import os  # Standard library; no dependency installation is needed.
             def raise_walk_error(error):
                 """Abort discovery rather than publish an incomplete catalog."""
                 raise error
