@@ -14,6 +14,49 @@ MAX_XLS_BYTES = 64 * 1024 * 1024  # Bound memory use before reading a workbook.
 MAX_XLS_CELLS = 1_000_000  # This reader is for course lists, not huge spreadsheets.
 
 
+def resolve_excel_sources(inputs):
+    """Expand a file, folder, or list of them into unique, ordered XLS/XLSX paths.
+
+    Both binary XLS and XML XLSX files are supported by the backend dispatcher.
+    Folder traversal is deterministic; Excel lock files and Python environments
+    are not course sources. Repeating a path does not import the same file twice.
+    Only combine exports from the SAME academic term: lecture IDs repeat by term.
+    """
+    items = [inputs] if isinstance(inputs, (str, Path)) else list(inputs)
+    sources, seen = [], set()  # Preserve explicit input order; deduplicate paths.
+    ignored = {".venv", "venv", "__pycache__", ".git", "node_modules"}
+    for item in items:
+        path = Path(item).resolve()  # Normalize relative/absolute references once.
+        if not path.exists():
+            raise FileNotFoundError(f"Excel input does not exist: {path}")
+        if path.is_dir():
+            found = []
+            # walk() permits pruning, unlike rglob() over a large copied venv.
+            import os  # Standard library; no dependency installation is needed.
+            def raise_walk_error(error):
+                """Abort discovery rather than publish an incomplete catalog."""
+                raise error
+
+            for folder, directories, names in os.walk(path, onerror=raise_walk_error, followlinks=False):
+                directories[:] = sorted(d for d in directories if d not in ignored)
+                found.extend(Path(folder) / name for name in names
+                             if Path(name).suffix.lower() in {".xls", ".xlsx"}
+                             and not name.startswith("~$"))
+            candidates = sorted(found, key=lambda p: str(p).casefold())
+        else:
+            if path.suffix.lower() not in {".xls", ".xlsx"} or path.name.startswith("~$"):
+                raise ValueError(f"Expected an XLS/XLSX workbook, not: {path}")
+            candidates = [path]
+        for candidate in candidates:
+            candidate = candidate.resolve()
+            if candidate not in seen:
+                seen.add(candidate)
+                sources.append(candidate)
+    if not sources:
+        raise ValueError("No XLS/XLSX lecture workbooks were found")
+    return sources
+
+
 def _u16(data, offset=0):
     """Read a two-byte unsigned integer from a binary structure."""
     return struct.unpack_from("<H", data, offset)[0]
