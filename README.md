@@ -36,6 +36,8 @@ API 키는 환경변수 `GEMINI_API_KEY`로 설정합니다. 코드에 키를 �
 # Windows PowerShell (같은 창에서 streamlit run 실행)
 $env:GEMINI_API_KEY="발급받은_키"
 ```
+API키를 발급받는 방법은 다음과 같습니다:
+https://manual.themango.co.kr/gemini_api
 
 호출에 실패하면 추천 탭에 오류 내용이 표시됩니다. (대체 검색 기능은 없습니다)
 
