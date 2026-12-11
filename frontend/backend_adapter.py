@@ -11,7 +11,7 @@
 
 사용하는 백엔드 함수
     backend.py
-        preprocess_excel()          엑셀 정제 (.xls, .xlsx 모두 가능)
+        preprocess_excel()          엑셀 정제 (.xls, .xlsx 여러 파일을 합쳐서 읽음)
         prepare_algorithm_input()   1차 필터링 (공강 요일, 학점)
         run_scheduler()             조합 결과 검증
     timetablecom2.py  (ALGORITHM_MODULE)
@@ -127,22 +127,21 @@ def _to_front(c):
     }
 
 
-def data_file():
-    """backend 폴더(하위 폴더 포함)의 강의 엑셀 파일을 찾습니다. (.xlsx 우선, 없으면 .xls)"""
-    files = [p for p in BACKEND_DIR.rglob("*")
-             if p.is_file() and p.suffix.lower() in (".xlsx", ".xls") and not p.name.startswith("~$")]
-    if files:
-        files.sort(key=lambda p: (p.suffix.lower() != ".xlsx", str(p)))
-        return files[0]
-    found = ", ".join(p.name for p in BACKEND_DIR.iterdir()) if BACKEND_DIR.exists() else "폴더 없음"
-    raise FileNotFoundError(f"강의 엑셀 파일(.xls 또는 .xlsx)이 없습니다: {BACKEND_DIR} (현재 들어 있는 파일: {found})")
+def data_files():
+    """backend 폴더(하위 폴더 포함)의 강의 엑셀 파일을 모두 찾습니다. (.xls, .xlsx 전부, 이름순)"""
+    try:
+        files = backend.resolve_excel_sources(BACKEND_DIR)
+    except (FileNotFoundError, ValueError):
+        found = ", ".join(p.name for p in BACKEND_DIR.iterdir()) if BACKEND_DIR.exists() else "폴더 없음"
+        raise FileNotFoundError(f"강의 엑셀 파일(.xls 또는 .xlsx)이 없습니다: {BACKEND_DIR} (현재 들어 있는 파일: {found})")
+    return [str(p) for p in files]
 
 
 @lru_cache(maxsize=1)
 def _load():
-    """엑셀을 한 번만 정제해 두고 재사용합니다."""
+    """모든 엑셀을 한 번만 정제해 합쳐 두고 재사용합니다."""
     csv_path = Path(tempfile.gettempdir()) / "timetable_cleaned.csv"
-    report = backend.preprocess_excel(data_file(), csv_path)  # 제목 줄은 자동 인식
+    report = backend.preprocess_excel(data_files(), csv_path)  # 파일마다 제목 줄 자동 인식
     return report["courses"], report["summary"]
 
 
@@ -153,7 +152,7 @@ def get_courses():
 
 
 def load_summary():
-    """정제 결과 요약: {'input_rows', 'accepted', 'rejected', 'excluded'}"""
+    """정제 결과 요약 (모든 파일 합계): {'input_rows', 'accepted', 'rejected', 'excluded', 'files', 'skipped_duplicate'}"""
     return _load()[1]
 
 
@@ -212,7 +211,7 @@ def recommend(keywords):
     """
     by_id = {c["id"]: c for c in get_courses()}
     try:
-        raw = _recommender().get_ai_course_recommendations(str(data_file()), keywords, campus=None)
+        raw = _recommender().get_ai_course_recommendations(data_files(), keywords, campus=None)
     except Exception as error:  # 키, 네트워크, 패키지 문제 등
         return {"items": [], "notice": f"AI 추천을 불러오지 못했습니다. ({error})"}
     items = [{"course": by_id[r["강좌번호"]], "reason": r.get("추천이유", "")}
