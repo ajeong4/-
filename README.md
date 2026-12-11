@@ -20,11 +20,13 @@
 ```
 
 ## 실행 방법
+CMD창에서 다음을 실행하거나,
 ```bash
 cd frontend
 pip install -r requirements.txt
 streamlit run app.py
 ```
+start.bat 을 더블 클릭하면 실행됩니다.
 브라우저가 자동으로 열립니다. 열리지 않으면 http://localhost:8501 에 접속하십시오.
 
 ## AI 추천 (Gemini)
